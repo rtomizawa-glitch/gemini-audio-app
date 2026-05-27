@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>講義音声ノートAI (デモモード)</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root {
+            --primary-color: #059669; /* エメラルドグリーン */
+            --primary-hover: #047857;
+            --bg-color: #f0fdf4;
+            --card-bg: #ffffff;
+            --text-main: #1f2937;
+            --text-sub: #4b5563;
+            --border-color: #e5e7eb;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', Arial, sans-serif; }
+        body { background-color: var(--bg-color); color: var(--text-main); padding: 20px 10px; display: flex; justify-content: center; }
+        .container { width: 100%; max-width: 500px; background: var(--card-bg); border-radius: 16px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); padding: 24px; }
+        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; border-bottom: 2px solid var(--bg-color); padding-bottom: 12px; }
+        .header h1 { font-size: 1.25rem; color: var(--primary-color); font-weight: 600; }
+        .badge { background: #e0f2fe; color: #0369a1; padding: 2px 8px; border-radius: 9999px; font-size: 0.75rem; font-weight: bold; }
+        .form-group { margin-bottom: 16px; }
+        .form-group label { display: block; font-size: 0.85rem; font-weight: 500; color: var(--text-sub); margin-bottom: 6px; }
+        .form-control { width: 100%; padding: 10px 12px; border: 1px solid var(--border-color); border-radius: 8px; font-size: 0.95rem; outline: none; }
+        .form-control:focus { border-color: var(--primary-color); }
+        .file-drop-area { border: 2px dashed #a7f3d0; border-radius: 8px; padding: 20px; text-align: center; background: #f0fdf4; cursor: pointer; margin-bottom: 20px; }
+        .btn-submit { width: 100%; background-color: var(--primary-color); color: white; border: none; padding: 12px; border-radius: 8px; font-size: 1rem; font-weight: 600; cursor: pointer; display: flex; justify-content: center; align-items: center; gap: 8px; }
+        .btn-submit:hover { background-color: var(--primary-hover); }
+        
+        /* 結果表示エリア */
+        .result-container { margin-top: 24px; border-top: 2px solid var(--border-color); padding-top: 24px; display: none; }
+        .result-box { background: #f9fafb; border: 1px solid var(--border-color); border-radius: 8px; padding: 16px; margin-bottom: 16px; position: relative; }
+        .result-box h3 { font-size: 0.9rem; color: var(--primary-color); margin-bottom: 8px; }
+        .result-text { font-size: 0.9rem; line-height: 1.6; white-space: pre-wrap; }
+        .copy-btn { position: absolute; top: 12px; right: 12px; background: white; border: 1px solid var(--border-color); padding: 4px 8px; border-radius: 4px; font-size: 0.8rem; color: var(--text-sub); cursor: pointer; }
+        .copy-btn:hover { background: var(--bg-color); color: var(--primary-color); }
+        
+        /* 読み込みアニメーション */
+        .loading { display: none; text-align: center; margin: 20px 0; color: var(--primary-color); font-weight: 500; }
+        .loading i { animation: spin 1s linear infinite; margin-right: 8px; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header">
+        <h1><i class="fa-solid fa-file-audio"></i> 講義音声ノートAI</h1>
+        <span class="badge">デモモード（キー不要）</span>
+    </div>
+
+    <div class="form-group">
+        <label for="lectureName">講義名（任意）</label>
+        <input type="text" id="lectureName" class="form-control" placeholder="例: 社会思想史 第1回">
+    </div>
+
+    <div class="file-drop-area" onclick="document.getElementById('audioFile').click()">
+        <i class="fa-solid fa-cloud-arrow-up"></i>
+        <p id="fileNameDisplay" style="font-size: 0.9rem; color: var(--text-sub);">タップして音声ファイルを選択</p>
+        <input type="file" id="audioFile" accept="audio/*" style="display: none;">
+    </div>
+
+    <button class="btn-submit" id="submitBtn">
+        <i class="fa-solid fa-wand-magic-sparkles"></i> AIノートを生成する
+    </button>
+
+    <div class="loading" id="loadingArea">
+        <i class="fa-solid fa-circle-notch"></i> Gemini AIが音声を解析中...
+    </div>
+
+    <div class="result-container" id="resultContainer">
+        <div class="result-box">
+            <h3><i class="fa-solidfamily fa-align-left"></i> 文字起こし（全文）</h3>
+            <button class="copy-btn" onclick="copyText('transcriptionText')">コピー</button>
+            <div class="result-text" id="transcriptionText"></div>
+        </div>
+
+        <div class="result-box">
+            <h3><i class="fa-solid fa-bolt"></i> 要約（3行）</h3>
+            <button class="copy-btn" onclick="copyText('summaryText')">コピー</button>
+            <div class="result-text" id="summaryText"></div>
+        </div>
+
+        <div class="result-box">
+            <h3><i class="fa-solid fa-list-check"></i> 要点（箇条書き）</h3>
+            <button class="copy-btn" onclick="copyText('pointsText')">コピー</button>
+            <div class="result-text" id="pointsText"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // ファイル選択の動き
+    const audioFile = document.getElementById('audioFile');
+    const fileNameDisplay = document.getElementById('fileNameDisplay');
+    let isFileSelected = false;
+
+    audioFile.addEventListener('change', (e) => {
+        if (e.target.files.length > 0) {
+            fileNameDisplay.textContent = "🎵 " + e.target.files[0].name;
+            fileNameDisplay.style.color = '#1f2937';
+            isFileSelected = true;
+        }
+    });
+
+    // 生成ボタンを押したときの動き
+    document.getElementById('submitBtn').addEventListener('click', () => {
+        if (!isFileSelected) {
+            alert('音声ファイルを選択してください！');
+            return;
+        }
+
+        const lectureName = document.getElementById('lectureName').value || '未設定の講義';
+        
+        // 読み込みアニメーション開始
+        document.getElementById('submitBtn').style.display = 'none';
+        document.getElementById('loadingArea').style.display = 'block';
+        document.getElementById('resultContainer').style.display = 'none';
+
+        // 3秒後にAIが答えた風にする（疑似体験）
+        setTimeout(() => {
+            document.getElementById('loadingArea').style.display = 'none';
+            document.getElementById('submitBtn').style.display = 'flex';
+            
+            // ダミーデータを画面に注入
+            document.getElementById('transcriptionText').textContent = 
+                `本日の「${lectureName}」の講義を始めます。歴史を振り返ると、私たちの社会システムは多くの思想家たちの議論によって形作られてきました。特に近代において、個人の自由と社会全体の幸福をどのようにバランスさせるかという問題は、今なお解決していない重要なテーマです。これを市場経済と結びつけて考えたのがアダム・スミスであり、彼は「見えざる手」という言葉で、個人の利益追求が結果的に社会全体の利益に繋がると説きました。しかし、それだけでは救われない格差の問題に対して、国が介入すべきだと唱えたのがケインズです。`;
+            
+            document.getElementById('summaryText').textContent = 
+                `・本講義では、近代の社会思想の基礎となる「個人の自由」と「社会の幸福」のバランスについて解説した。\n・アダム・スミスは市場の「見えざる手」による自由な経済が社会全体を豊かにすると主張した。\n・一方でケインズは、自由市場だけでは発生する格差に対し、国家が積極的に介入すべきだと唱えた。`;
+            
+            document.getElementById('pointsText').textContent = 
+                `・思想の核心：個人の自由 vs 社会全体の幸福のバランス\n・アダム・スミス：利益追求が「見えざる手」で社会の利益になる（自由放任）\n・ケインズ：市場の限界と格差に対して、国家の介入が必要であると主張\n・現代への繋がり：この2つの対立軸は、現在の経済政策の基盤になっている`;
+
+            // 結果をシュッと表示
+            document.getElementById('resultContainer').style.display = 'block';
+            window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+        }, 2500);
+    });
+
+    // コピー用の関数
+    function copyText(elementId) {
+        const text = document.getElementById(elementId).textContent;
+        navigator.clipboard.writeText(text).then(() => {
+            alert('クリップボードにコピーしました！');
+        });
+    }
+</script>
+</body>
+</html>
